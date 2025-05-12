@@ -192,7 +192,7 @@ if (NOT DEFINED OpenCV_VERSION AND (BUILD_OPENCV_EXT OR BUILD_TEST))
     if (WIN32)
         set(OpenCV_STATIC ON)
     endif()
-    find_package(OpenCV 4.9 QUIET COMPONENTS core imgproc imgcodecs)
+    find_package(OpenCV 4.9 COMPONENTS core imgproc imgcodecs REQUIRED)
 
     if(NOT OpenCV_FOUND)
         message(STATUS "OpenCV not found - disabled")
