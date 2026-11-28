@@ -192,7 +192,14 @@ if (NOT DEFINED OpenCV_VERSION AND (BUILD_OPENCV_EXT OR BUILD_TEST))
     if (WIN32)
         set(OpenCV_STATIC ON)
     endif()
-    find_package(OpenCV 4.9 QUIET COMPONENTS core imgproc imgcodecs)
+    # OpenCVConfig-version.cmake only accepts requests with the same major
+    # version, so find_package(OpenCV 4.9) rejects OpenCV 5. Check the
+    # minimum version by hand instead.
+    find_package(OpenCV QUIET COMPONENTS core imgproc imgcodecs)
+    if(OpenCV_FOUND AND OpenCV_VERSION VERSION_LESS 4.9)
+        message(STATUS "OpenCV ${OpenCV_VERSION} found, but 4.9 or newer is required")
+        set(OpenCV_FOUND FALSE)
+    endif()
 
     if(NOT OpenCV_FOUND)
         message(STATUS "OpenCV not found - disabled")
@@ -205,7 +212,7 @@ if (NOT DEFINED OpenCV_VERSION AND (BUILD_OPENCV_EXT OR BUILD_TEST))
             set(BUILD_TEST OFF)
         endif()
     else()
-        message(STATUS "Found OpenCV: ${OpenCV_INCLUDE_DIRS} (found suitable version \"${OpenCV_VERSION}\", minimum required is \"4.9\")")
+        message(STATUS "Found OpenCV: ${OpenCV_INCLUDE_DIRS} (found version \"${OpenCV_VERSION}\", minimum required is \"4.9\")")
         message(STATUS "OpenCV libraries: ${OpenCV_LIBRARIES}")
         include_directories(SYSTEM ${OpenCV_INCLUDE_DIRS})
 
