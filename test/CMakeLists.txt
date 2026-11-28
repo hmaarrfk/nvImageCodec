@@ -140,6 +140,7 @@ endif()
 if (BUILD_OPENCV_EXT)
     list(APPEND SRCS extensions/opencv_ext_encoder_test.cpp)
     list(APPEND SRCS extensions/opencv_ext_decoder_test.cpp)
+    list(APPEND SRCS extensions/opencv_ext_tiff_orientation_test.cpp)
 endif()
 
 if (BUILD_NVBMP_EXT)

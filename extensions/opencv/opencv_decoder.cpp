@@ -33,6 +33,50 @@
 
 namespace opencv {
 
+namespace {
+
+bool isIdentityOrientation(const nvimgcodecOrientation_t& orientation)
+{
+    return orientation.rotated == 0 && !orientation.flip_x && !orientation.flip_y;
+}
+
+// OpenCV's TIFF decoder applies the TIFF Orientation tag itself and ignores
+// IMREAD_IGNORE_ORIENTATION.
+bool opencvAlwaysOrients(const char* codec_name)
+{
+    return strcmp(codec_name, "tiff") == 0;
+}
+
+// nvimgcodecOrientation_t: counter-clockwise rotation, then flips in display space.
+void applyOrientation(cv::Mat& img, const nvimgcodecOrientation_t& orientation)
+{
+    cv::Mat rotated;
+    switch (orientation.rotated) {
+    case 90:
+        cv::rotate(img, rotated, cv::ROTATE_90_COUNTERCLOCKWISE);
+        img = rotated;
+        break;
+    case 180:
+        cv::rotate(img, rotated, cv::ROTATE_180);
+        img = rotated;
+        break;
+    case 270:
+        cv::rotate(img, rotated, cv::ROTATE_90_CLOCKWISE);
+        img = rotated;
+        break;
+    default:
+        break;
+    }
+    if (orientation.flip_x && orientation.flip_y)
+        cv::flip(img, img, -1);
+    else if (orientation.flip_x)
+        cv::flip(img, img, 1);
+    else if (orientation.flip_y)
+        cv::flip(img, img, 0);
+}
+
+} // namespace
+
 struct DecoderImpl
 {
     DecoderImpl(const char* plugin_id, const nvimgcodecFrameworkDesc_t* framework, const nvimgcodecExecutionParams_t* exec_params);
@@ -205,6 +249,11 @@ nvimgcodecProcessingStatus_t DecoderImpl::canDecode(
             break;
         }
 
+        if (!params->apply_exif_orientation && opencvAlwaysOrients(cs_image_info.codec_name) &&
+            !isIdentityOrientation(image_info.orientation)) {
+            status |= NVIMGCODEC_PROCESSING_STATUS_ORIENTATION_UNSUPPORTED;
+        }
+
         if (tile_geometry.tile_offset_x > 0 || tile_geometry.tile_offset_y > 0) {
             NVIMGCODEC_LOG_ERROR(framework_, plugin_id_, "Non-zero tile offsets are not supported");
             status |= NVIMGCODEC_PROCESSING_STATUS_TILING_UNSUPPORTED;
@@ -294,38 +343,6 @@ nvimgcodecStatus_t DecoderImpl::static_destroy(nvimgcodecDecoder_t decoder)
     return NVIMGCODEC_STATUS_SUCCESS;
 }
 
-namespace {
-
-// nvimgcodecOrientation_t: counter-clockwise rotation, then flips in display space.
-void applyOrientation(cv::Mat& img, const nvimgcodecOrientation_t& orientation)
-{
-    cv::Mat rotated;
-    switch (orientation.rotated) {
-    case 90:
-        cv::rotate(img, rotated, cv::ROTATE_90_COUNTERCLOCKWISE);
-        img = rotated;
-        break;
-    case 180:
-        cv::rotate(img, rotated, cv::ROTATE_180);
-        img = rotated;
-        break;
-    case 270:
-        cv::rotate(img, rotated, cv::ROTATE_90_CLOCKWISE);
-        img = rotated;
-        break;
-    default:
-        break;
-    }
-    if (orientation.flip_x && orientation.flip_y)
-        cv::flip(img, img, -1);
-    else if (orientation.flip_x)
-        cv::flip(img, img, 1);
-    else if (orientation.flip_y)
-        cv::flip(img, img, 0);
-}
-
-} // namespace
-
 nvimgcodecStatus_t DecoderImpl::decode(
     const nvimgcodecImageDesc_t* image, const nvimgcodecCodeStreamDesc_t* code_stream, const nvimgcodecDecodeParams_t* params, int thread_idx)
 {
@@ -394,7 +411,9 @@ nvimgcodecStatus_t DecoderImpl::decode(
             image->imageReady(image->instance, NVIMGCODEC_PROCESSING_STATUS_NUM_CHANNELS_UNSUPPORTED);
             return NVIMGCODEC_STATUS_EXECUTION_FAILED;
         }
-        if (params->apply_exif_orientation) {
+        nvimgcodecImageInfo_t cs_image_info{NVIMGCODEC_STRUCTURE_TYPE_IMAGE_INFO, sizeof(nvimgcodecImageInfo_t), nullptr};
+        code_stream->getImageInfo(code_stream->instance, &cs_image_info);
+        if (params->apply_exif_orientation && !opencvAlwaysOrients(cs_image_info.codec_name)) {
             applyOrientation(decoded, image_info.orientation);
         }
 
